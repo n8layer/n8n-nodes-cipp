@@ -8,9 +8,7 @@ export const tenantOperations: INodeProperties[] = [
 		noDataExpression: true,
 		displayOptions: {
 			show: {
-				resource: [
-					'tenant',
-				],
+				resource: ['tenant'],
 			},
 		},
 		options: [
@@ -21,11 +19,13 @@ export const tenantOperations: INodeProperties[] = [
 				routing: {
 					request: {
 						method: 'POST',
-						url: '/editTenant',
+						url: '/EditTenant',
 						body: {
-							customerid: '={{ $parameter.customerId }}',
-							tenantalias: '={{ $parameter.tenantAlias }}',
-							tenantgroups: '={{ $parameter.tenantGroups }}',
+							customerId: '={{ $parameter.customerId }}',
+							tenantAlias: '={{ $parameter.tenantAlias || undefined }}',
+							// CIPP expects [{ groupId }]; an empty field leaves group membership unchanged
+							tenantGroups:
+								'={{ $parameter.tenantGroups ? $parameter.tenantGroups.split(",").map(g => g.trim()).filter(g => g !== "").map(g => ({ groupId: g })) : undefined }}',
 						},
 					},
 				},
@@ -65,7 +65,14 @@ export const tenantOperations: INodeProperties[] = [
 				routing: {
 					request: {
 						method: 'GET',
-						url: '/listTenants',
+						url: '/ListTenants',
+						qs: {
+							AllTenantSelector:
+								'={{ $parameter.listOptions.allTenantSelector ? true : undefined }}',
+							IncludeTenantDefaults:
+								'={{ $parameter.listOptions.includeTenantDefaults ? true : undefined }}',
+							Search: '={{ $parameter.listOptions.search || undefined }}',
+						},
 					},
 				},
 			},
@@ -80,6 +87,7 @@ export const tenantFields: INodeProperties[] = [
 		name: 'tenantFilter',
 		type: 'string',
 		required: true,
+		placeholder: 'contoso.onmicrosoft.com',
 		displayOptions: {
 			show: {
 				resource: ['tenant'],
@@ -87,12 +95,14 @@ export const tenantFields: INodeProperties[] = [
 			},
 		},
 		default: '',
-		description: 'Specify the tenant ID to get details for',
+		description: 'Tenant domain or ID',
 	},
 	{
 		displayName: 'Customer ID',
 		name: 'customerId',
 		type: 'string',
+		required: true,
+		placeholder: 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx',
 		displayOptions: {
 			show: {
 				resource: ['tenant'],
@@ -100,7 +110,7 @@ export const tenantFields: INodeProperties[] = [
 			},
 		},
 		default: '',
-		description: 'Specify the customer ID to update',
+		description: 'The customer ID (tenant GUID) of the tenant to update',
 	},
 	{
 		displayName: 'Tenant Alias',
@@ -113,10 +123,10 @@ export const tenantFields: INodeProperties[] = [
 			},
 		},
 		default: '',
-		description: 'Specify the tenant alias to update',
+		description: 'Display alias for the tenant in CIPP. Leave empty to keep the current alias.',
 	},
 	{
-		displayName: 'Tenant Groups',
+		displayName: 'Tenant Group IDs',
 		name: 'tenantGroups',
 		type: 'string',
 		displayOptions: {
@@ -126,6 +136,44 @@ export const tenantFields: INodeProperties[] = [
 			},
 		},
 		default: '',
-		description: 'Specify the tenant groups to update',
+		description:
+			'Comma-separated IDs of the static tenant groups this tenant should belong to. The tenant is removed from static groups not listed. Leave empty to keep group membership unchanged.',
+	},
+	{
+		displayName: 'Options',
+		name: 'listOptions',
+		type: 'collection',
+		placeholder: 'Add Option',
+		default: {},
+		displayOptions: {
+			show: {
+				resource: ['tenant'],
+				operation: ['getMany'],
+			},
+		},
+		options: [
+			{
+				displayName: 'Include "All Tenants" Entry',
+				name: 'allTenantSelector',
+				type: 'boolean',
+				default: false,
+				description: 'Whether to add the "AllTenants" pseudo-tenant to the list',
+			},
+			{
+				displayName: 'Include Tenant Defaults',
+				name: 'includeTenantDefaults',
+				type: 'boolean',
+				default: false,
+				description:
+					"Whether to include each tenant's default settings (such as offboarding defaults)",
+			},
+			{
+				displayName: 'Search',
+				name: 'search',
+				type: 'string',
+				default: '',
+				description: 'Only return tenants whose name or domain matches this text',
+			},
+		],
 	},
 ];
