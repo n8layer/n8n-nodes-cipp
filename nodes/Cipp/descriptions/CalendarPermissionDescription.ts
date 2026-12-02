@@ -8,9 +8,7 @@ export const calendarPermissionOperations: INodeProperties[] = [
 		noDataExpression: true,
 		displayOptions: {
 			show: {
-				resource: [
-					'calendarPermission',
-				],
+				resource: ['calendarPermission'],
 			},
 		},
 		options: [
@@ -21,10 +19,10 @@ export const calendarPermissionOperations: INodeProperties[] = [
 				routing: {
 					request: {
 						method: 'GET',
-						url: '/listcalendarpermissions',
+						url: '/ListCalendarPermissions',
 						qs: {
 							tenantFilter: '={{ $parameter.tenantFilter }}',
-							userId: '={{ $parameter.userId }}',
+							UserID: '={{ $parameter.userId }}',
 						},
 					},
 				},
@@ -35,17 +33,15 @@ export const calendarPermissionOperations: INodeProperties[] = [
 				action: 'Edit calendar permissions',
 				routing: {
 					request: {
-						method: 'POST',   // TODO: this may be a POST; may need to use customer tenant id
+						method: 'POST',
 						url: '/ExecModifyCalPerms',
 						body: {
-							permissions: '={{ [{ "FolderName": $parameter.FolderName || "Calendar", "Modification": $parameter.removeaccess ? "Remove" : "Add", "PermissionLevel": { "value": $parameter.permissions, "label": $parameter.permissions }, "SendNotificationToUser": $parameter.SendNotificationToUser, "UserID": { "value": $parameter.usertogetpermissions, "label": $parameter.usertogetpermissions, "type": "user" } }] }}',
 							tenantFilter: '={{ $parameter.tenantFilter }}',
 							userID: '={{ $parameter.userId }}',
-							removeaccess: '={{ $parameter.removeaccess || false }}',
-							usertogetpermissions: '={{ $parameter.usertogetpermissions }}',
-							FolderName: '={{ $parameter.FolderName || undefined }}',
-							CanViewPrivateItems: false,
-							SendNotificationToUser: true,
+							// An empty FolderName lets CIPP look up the calendar folder itself, which also
+							// works for mailboxes whose calendar has a localized name.
+							permissions:
+								'={{ [{ "UserID": $parameter.usertogetpermissions.split(",").map(u => u.trim()).filter(u => u !== "").map(u => ({ "value": u, "label": u, "type": "user" })), "PermissionLevel": { "value": ($parameter.permissions || "").replace(/ /g, ""), "label": $parameter.permissions }, "Modification": $parameter.removeaccess ? "Remove" : "Add", "FolderName": $parameter.FolderName || undefined, "CanViewPrivateItems": $parameter.CanViewPrivateItems === true, "SendNotificationToUser": $parameter.SendNotificationToUser === true }] }}',
 						},
 					},
 				},
@@ -54,13 +50,15 @@ export const calendarPermissionOperations: INodeProperties[] = [
 		default: 'getMany',
 	},
 ];
+
 export const calendarPermissionFields: INodeProperties[] = [
 	{
 		displayName: 'User ID',
 		name: 'userId',
 		type: 'string',
 		required: true,
-		description: 'The email address or ID of the user to get the calendar permissions for',
+		description:
+			'The email address (UPN) or object ID of the mailbox whose calendar to read or change',
 		default: '',
 		displayOptions: {
 			show: {
@@ -74,31 +72,18 @@ export const calendarPermissionFields: INodeProperties[] = [
 		name: 'tenantFilter',
 		type: 'string',
 		required: true,
-		description: 'The tenant ID of the user or the domain name (e.g., "n8layer.com")',
+		placeholder: 'contoso.onmicrosoft.com',
+		description: 'The tenant ID or domain name of the mailbox',
 		default: '',
 		displayOptions: {
 			show: {
 				resource: ['calendarPermission'],
-				operation: ['getMany'],
+				operation: ['getMany', 'update'],
 			},
 		},
 	},
 	{
-		displayName: 'Tenant Filter',
-		name: 'tenantFilter',
-		type: 'string',
-		required: true,
-		description: 'The tenant ID of the user or the domain name (e.g., "n8layer.com")',
-		default: '',
-		displayOptions: {
-			show: {
-				resource: ['calendarPermission'],
-				operation: ['update'],
-			},
-		},
-	},
-	{
-		displayName: 'Permissions',
+		displayName: 'Permission Level',
 		name: 'permissions',
 		type: 'options',
 		required: true,
@@ -110,46 +95,16 @@ export const calendarPermissionFields: INodeProperties[] = [
 			},
 		},
 		options: [
-			{
-				name: 'Author',
-				value: 'Author',
-			},
-			{
-				name: 'AvailabilityOnly',
-				value: 'AvailabilityOnly',
-			},
-			{
-				name: 'Contributor',
-				value: 'Contributor',
-			},
-			{
-				name: 'Editor',
-				value: 'Editor',
-			},
-			{
-				name: 'LimitedDetails',
-				value: 'LimitedDetails',
-			},
-			{
-				name: 'Non Editing Author',
-				value: 'Non Editing Author',
-			},
-			{
-				name: 'Owner',
-				value: 'Owner',
-			},
-			{
-				name: 'Publishing Author',
-				value: 'Publishing Author',
-			},
-			{
-				name: 'Publishing Editor',
-				value: 'Publishing Editor',
-			},
-			{
-				name: 'Reviewer',
-				value: 'Reviewer',
-			},
+			{ name: 'Author', value: 'Author' },
+			{ name: 'Availability Only', value: 'AvailabilityOnly' },
+			{ name: 'Contributor', value: 'Contributor' },
+			{ name: 'Editor', value: 'Editor' },
+			{ name: 'Limited Details', value: 'LimitedDetails' },
+			{ name: 'Non Editing Author', value: 'NonEditingAuthor' },
+			{ name: 'Owner', value: 'Owner' },
+			{ name: 'Publishing Author', value: 'PublishingAuthor' },
+			{ name: 'Publishing Editor', value: 'PublishingEditor' },
+			{ name: 'Reviewer', value: 'Reviewer' },
 		],
 	},
 	{
@@ -157,7 +112,8 @@ export const calendarPermissionFields: INodeProperties[] = [
 		name: 'usertogetpermissions',
 		type: 'string',
 		default: '',
-		description: 'The email address or ID of the user to get the calendar permissions for',
+		description:
+			'Email address (UPN) of the user who gets or loses access. Separate several users with commas.',
 		required: true,
 		displayOptions: {
 			show: {
@@ -170,7 +126,10 @@ export const calendarPermissionFields: INodeProperties[] = [
 		displayName: 'Folder Name',
 		name: 'FolderName',
 		type: 'string',
-		default: 'Calendar',
+		default: '',
+		placeholder: 'Calendar',
+		description:
+			'Name of the calendar folder. Leave empty to let CIPP find the default calendar, which also works when its name is localized.',
 		displayOptions: {
 			show: {
 				resource: ['calendarPermission'],
@@ -183,6 +142,7 @@ export const calendarPermissionFields: INodeProperties[] = [
 		name: 'removeaccess',
 		type: 'boolean',
 		default: false,
+		description: 'Whether to remove the permission instead of adding it',
 		displayOptions: {
 			show: {
 				resource: ['calendarPermission'],
@@ -191,29 +151,31 @@ export const calendarPermissionFields: INodeProperties[] = [
 		},
 	},
 	{
-		displayName: 'Send Notification to User',
-		name: 'SendNotificationToUser',
+		displayName: 'Can View Private Items',
+		name: 'CanViewPrivateItems',
 		type: 'boolean',
 		default: false,
+		description: 'Whether the user can see items marked private (only applies to the Editor level)',
 		displayOptions: {
 			show: {
 				resource: ['calendarPermission'],
 				operation: ['update'],
+				removeaccess: [false],
 			},
 		},
 	},
-	// {
-	// 	displayName: 'Customer Tenant ID',
-	// 	name: 'customerTenantId',
-	// 	description: 'The tenant ID of the customer to get the calendar permissions for. (Example: contoso.onmicrosoft.com).',
-	// 	type: 'string',
-	// 	default: '',
-	// 	displayOptions: {
-	// 		show: {
-	// 			resource: ['calendarPermission'],
-	// 			operation: ['update'],
-	// 		},
-	// 	},
-	// },
+	{
+		displayName: 'Send Notification to User',
+		name: 'SendNotificationToUser',
+		type: 'boolean',
+		default: false,
+		description: 'Whether to email the user about the new permission',
+		displayOptions: {
+			show: {
+				resource: ['calendarPermission'],
+				operation: ['update'],
+				removeaccess: [false],
+			},
+		},
+	},
 ];
-

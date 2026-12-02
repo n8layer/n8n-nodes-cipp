@@ -1,10 +1,20 @@
 import { INodeType, INodeTypeDescription, NodeConnectionType } from 'n8n-workflow';
 
-import { tenantOperations, tenantFields } from './descriptions/TenantDescription';
-import { calendarPermissionFields, calendarPermissionOperations } from './descriptions/CalendarPermissionDescription';
-import { userFields, userOperations } from './descriptions/UserDescription';
+import { breachLookupFields, breachLookupOperations } from './descriptions/BreachLookupDescription';
+import {
+	calendarPermissionFields,
+	calendarPermissionOperations,
+} from './descriptions/CalendarPermissionDescription';
+import { customScriptFields, customScriptOperations } from './descriptions/CustomScriptDescription';
+import { githubFields, githubOperations } from './descriptions/GitHubDescription';
 import { groupFields, groupOperations } from './descriptions/GroupDescription';
 import { licenseFields, licenseOperations } from './descriptions/LicenseDescription';
+import {
+	reportBuilderFields,
+	reportBuilderOperations,
+} from './descriptions/ReportBuilderDescription';
+import { tenantFields, tenantOperations } from './descriptions/TenantDescription';
+import { userFields, userOperations } from './descriptions/UserDescription';
 
 export class Cipp implements INodeType {
 	description: INodeTypeDescription = {
@@ -28,7 +38,7 @@ export class Cipp implements INodeType {
 			},
 		],
 		requestDefaults: {
-			baseURL: '={{ $credentials.ApiUrl + "/api" }}',
+			baseURL: '={{ $credentials.ApiUrl.replace(/\\/+$/, "") + "/api" }}',
 			url: '',
 			headers: {
 				Accept: 'application/json',
@@ -43,8 +53,20 @@ export class Cipp implements INodeType {
 				noDataExpression: true,
 				options: [
 					{
+						name: 'Breach Lookup',
+						value: 'breachLookup',
+					},
+					{
 						name: 'Calendar Permission',
 						value: 'calendarPermission',
+					},
+					{
+						name: 'Custom Script',
+						value: 'customScript',
+					},
+					{
+						name: 'GitHub',
+						value: 'github',
 					},
 					{
 						name: 'Group',
@@ -53,6 +75,10 @@ export class Cipp implements INodeType {
 					{
 						name: 'License',
 						value: 'license',
+					},
+					{
+						name: 'Report Builder',
+						value: 'reportBuilder',
 					},
 					{
 						name: 'Tenant',
@@ -65,7 +91,6 @@ export class Cipp implements INodeType {
 				],
 				default: 'tenant',
 			},
-			// Operation
 			...tenantOperations,
 			...tenantFields,
 			...groupOperations,
@@ -76,6 +101,14 @@ export class Cipp implements INodeType {
 			...userFields,
 			...licenseOperations,
 			...licenseFields,
-				],
+			...breachLookupOperations,
+			...breachLookupFields,
+			...customScriptOperations,
+			...customScriptFields,
+			...githubOperations,
+			...githubFields,
+			...reportBuilderOperations,
+			...reportBuilderFields,
+		],
 	};
 }

@@ -1,5 +1,97 @@
 import type { INodeProperties } from 'n8n-workflow';
 
+import { setDefaultAttributes } from '../GenericFunctions';
+
+// ----------------------------------------------------------------------------
+//  Helpers
+// ----------------------------------------------------------------------------
+
+const usageLocations: Array<{ name: string; value: string }> = [
+	{ name: 'Argentina', value: 'AR' },
+	{ name: 'Australia', value: 'AU' },
+	{ name: 'Austria', value: 'AT' },
+	{ name: 'Belgium', value: 'BE' },
+	{ name: 'Brazil', value: 'BR' },
+	{ name: 'Canada', value: 'CA' },
+	{ name: 'Chile', value: 'CL' },
+	{ name: 'Colombia', value: 'CO' },
+	{ name: 'Czechia', value: 'CZ' },
+	{ name: 'Denmark', value: 'DK' },
+	{ name: 'Egypt', value: 'EG' },
+	{ name: 'Finland', value: 'FI' },
+	{ name: 'France', value: 'FR' },
+	{ name: 'Germany', value: 'DE' },
+	{ name: 'Hong Kong', value: 'HK' },
+	{ name: 'India', value: 'IN' },
+	{ name: 'Indonesia', value: 'ID' },
+	{ name: 'Ireland', value: 'IE' },
+	{ name: 'Israel', value: 'IL' },
+	{ name: 'Italy', value: 'IT' },
+	{ name: 'Japan', value: 'JP' },
+	{ name: 'Korea (Republic Of)', value: 'KR' },
+	{ name: 'Luxembourg', value: 'LU' },
+	{ name: 'Malaysia', value: 'MY' },
+	{ name: 'Mexico', value: 'MX' },
+	{ name: 'Netherlands', value: 'NL' },
+	{ name: 'New Zealand', value: 'NZ' },
+	{ name: 'Norway', value: 'NO' },
+	{ name: 'Peru', value: 'PE' },
+	{ name: 'Philippines', value: 'PH' },
+	{ name: 'Poland', value: 'PL' },
+	{ name: 'Portugal', value: 'PT' },
+	{ name: 'Qatar', value: 'QA' },
+	{ name: 'Saudi Arabia', value: 'SA' },
+	{ name: 'Singapore', value: 'SG' },
+	{ name: 'South Africa', value: 'ZA' },
+	{ name: 'Spain', value: 'ES' },
+	{ name: 'Sweden', value: 'SE' },
+	{ name: 'Switzerland', value: 'CH' },
+	{ name: 'Taiwan', value: 'TW' },
+	{ name: 'Thailand', value: 'TH' },
+	{ name: 'United Arab Emirates', value: 'AE' },
+	{ name: 'United Kingdom', value: 'GB' },
+	{ name: 'United States of America', value: 'US' },
+	{ name: 'Uruguay', value: 'UY' },
+];
+
+const usageLocationLabels = JSON.stringify(
+	Object.fromEntries(usageLocations.map((location) => [location.value, location.name])),
+);
+
+/** Expression for a CIPP usage location object ({ value, label }) from an ISO country code */
+const usageLocationExpr = (param: string) =>
+	`={{ $parameter.${param} ? { value: $parameter.${param}, label: (${usageLocationLabels})[$parameter.${param}] || $parameter.${param} } : undefined }}`;
+
+/** Expression for a CIPP picker list ([{ value, label, addedFields }]) from a comma-separated parameter */
+const pickerList = (param: string) =>
+	`={{ $parameter.${param} ? $parameter.${param}.split(",").map(e => e.trim()).filter(e => e !== "").map(e => ({ value: e, label: e, addedFields: {} })) : undefined }}`;
+
+/** Expression for a single CIPP picker value ({ value, label, addedFields }) */
+const pickerValue = (param: string) =>
+	`={{ $parameter.${param} ? { value: $parameter.${param}, label: $parameter.${param}, addedFields: {} } : undefined }}`;
+
+/** Expression for a plain string array from a comma-separated parameter */
+const stringList = (param: string) =>
+	`={{ $parameter.${param} ? $parameter.${param}.split(",").map(e => e.trim()).filter(e => e !== "") : undefined }}`;
+
+const scheduledExpr =
+	'={{ $parameter.Scheduled ? { "enabled": true, "date": Math.floor(new Date($parameter.Scheduled).getTime() / 1000) } : { "enabled": false } }}';
+
+const postExecutionExpr =
+	'={{ ($parameter.webhook || $parameter.email || $parameter.psa) ? { "Webhook": $parameter.webhook === true, "Email": $parameter.email === true, "PSA": $parameter.psa === true } : undefined }}';
+
+const show = (operation: string[], extra: Record<string, Array<string | boolean>> = {}) => ({
+	show: {
+		resource: ['user'],
+		operation,
+		...extra,
+	},
+});
+
+// ----------------------------------------------------------------------------
+//  Operations
+// ----------------------------------------------------------------------------
+
 export const userOperations: INodeProperties[] = [
 	{
 		displayName: 'Operation',
@@ -8,59 +100,58 @@ export const userOperations: INodeProperties[] = [
 		noDataExpression: true,
 		displayOptions: {
 			show: {
-				resource: [
-					'user',
-				],
+				resource: ['user'],
 			},
 		},
 		options: [
-			// {
-			// 	name: 'Add Guest',
-			// 	value: 'addGuest',
-			// 	action: 'Add guest',
-			// 	routing: {
-			// 		request: {
-			// 			method: 'POST',
-			// 			url: '/AddGuest',
-			// 			body: {
-			// 				tenantFilter: '={{ $parameter.tenantFilter }}',
-			// 				displayname: '={{ $parameter.displayname }}',
-			// 				emailaddress: '={{ $parameter.emailaddress }}',
-			// 				message: '={{ $parameter.message }}',
-			// 				redirecturl: '={{ $parameter.redirecturl }}',
-			// 			},
-			// 		},
-			// 	},
-			// },
+			{
+				name: 'Add Guest',
+				value: 'addGuest',
+				description: 'Invite a guest user to a tenant',
+				action: 'Add guest',
+				routing: {
+					request: {
+						method: 'POST',
+						url: '/AddGuest',
+						body: {
+							tenantFilter: '={{ $parameter.tenantFilter }}',
+							displayName: '={{ $parameter.displayname }}',
+							mail: '={{ $parameter.emailaddress }}',
+							message: '={{ $parameter.message || undefined }}',
+							redirectUri: '={{ $parameter.redirecturl || undefined }}',
+							sendInvite: '={{ $parameter.sendInvite }}',
+						},
+					},
+				},
+			},
 			{
 				name: 'Add User',
 				value: 'addUser',
 				action: 'Add user',
 				routing: {
+					send: {
+						preSend: [setDefaultAttributes],
+					},
 					request: {
 						method: 'POST',
 						url: '/AddUser',
 						body: {
 							tenantFilter: '={{ $parameter.tenantFilter }}',
-							usageLocation: {
-								label: '={{ $parameter.usageLocation === "US" ? "United States of America" : $parameter.usageLocation === "ES" ? "Spain" : $parameter.usageLocation === "SE" ? "Sweden" : $parameter.usageLocation === "CH" ? "Switzerland" : $parameter.usageLocation === "TW" ? "Taiwan" : $parameter.usageLocation === "TH" ? "Thailand" : $parameter.usageLocation === "AE" ? "United Arab Emirates" : $parameter.usageLocation === "GB" ? "United Kingdom" : $parameter.usageLocation === "AR" ? "Argentina" : $parameter.usageLocation === "AU" ? "Australia" : $parameter.usageLocation === "AT" ? "Austria" : $parameter.usageLocation === "BE" ? "Belgium" : $parameter.usageLocation === "BR" ? "Brazil" : $parameter.usageLocation === "CA" ? "Canada" : $parameter.usageLocation === "CL" ? "Chile" : $parameter.usageLocation === "CO" ? "Colombia" : $parameter.usageLocation === "CZ" ? "Czechia" : $parameter.usageLocation === "DK" ? "Denmark" : $parameter.usageLocation === "EG" ? "Egypt" : $parameter.usageLocation === "FI" ? "Finland" : $parameter.usageLocation === "FR" ? "France" : $parameter.usageLocation === "DE" ? "Germany" : $parameter.usageLocation === "HK" ? "Hong Kong" : $parameter.usageLocation === "IN" ? "India" : $parameter.usageLocation === "ID" ? "Indonesia" : $parameter.usageLocation === "IE" ? "Ireland" : $parameter.usageLocation === "IL" ? "Israel" : $parameter.usageLocation === "IT" ? "Italy" : $parameter.usageLocation === "JP" ? "Japan" : $parameter.usageLocation === "KR" ? "Korea (Republic Of)" : $parameter.usageLocation === "MY" ? "Malaysia" : $parameter.usageLocation === "MX" ? "Mexico" : $parameter.usageLocation === "NL" ? "Netherlands" : $parameter.usageLocation === "NZ" ? "New Zealand" : $parameter.usageLocation === "NO" ? "Norway" : $parameter.usageLocation === "PE" ? "Peru" : $parameter.usageLocation === "PH" ? "Philippines" : $parameter.usageLocation === "PL" ? "Poland" : $parameter.usageLocation === "PT" ? "Portugal" : $parameter.usageLocation === "QA" ? "Qatar" : $parameter.usageLocation === "SA" ? "Saudi Arabia" : $parameter.usageLocation === "SG" ? "Singapore" : $parameter.usageLocation === "ZA" ? "South Africa" : $parameter.usageLocation === "UY" ? "Uruguay" : $parameter.usageLocation }}',
-								value: '={{ $parameter.usageLocation }}',
-							},
+							usageLocation: usageLocationExpr('usageLocation'),
 							givenName: '={{ $parameter.givenName }}',
 							surname: '={{ $parameter.surname }}',
 							displayName: '={{ $parameter.displayName }}',
 							username: '={{ $parameter.username }}',
-							primDomain: {
-								label: '={{ $parameter.primDomain }}',
-								value: '={{ $parameter.primDomain }}',
-								addedFields: {},
-							},
+							primDomain:
+								'={{ { value: $parameter.primDomain, label: $parameter.primDomain, addedFields: {} } }}',
 							Autopassword: '={{ $parameter.Autopassword }}',
 							MustChangePass: '={{ $parameter.MustChangePass }}',
-							removeLicenses: '={{ $parameter.removeLicenses }}',
-							licenses: '={{ $parameter.licenseSkuIds ? $parameter.licenseSkuIds.split(",").map(skuId => ({ label: "License SKU: " + skuId.trim(), value: skuId.trim(), addedFields: {} })).filter(license => license.value !== "") : undefined }}',
-							sherweb: '={{ $parameter.sherweb || false }}',
-							sherwebLicense: '={{ $parameter.sherwebLicense ? Object.fromEntries([["label", $parameter.sherwebLicense], ["value", $parameter.sherwebLicense], ["addedFields", {}]]) : undefined }}',
+							password:
+								'={{ $parameter.Autopassword ? undefined : ($parameter.password || undefined) }}',
+							licenses:
+								'={{ $parameter.licenseSkuIds ? $parameter.licenseSkuIds.split(",").map(s => s.trim()).filter(s => s !== "").map(s => ({ label: "License SKU: " + s, value: s, addedFields: {} })) : undefined }}',
+							sherwebLicense:
+								'={{ $parameter.sherweb ? { label: $parameter.sherwebLicense, value: $parameter.sherwebLicense, addedFields: {} } : undefined }}',
 							jobTitle: '={{ $parameter.jobTitle || undefined }}',
 							streetAddress: '={{ $parameter.streetAddress || undefined }}',
 							city: '={{ $parameter.city || undefined }}',
@@ -70,67 +161,75 @@ export const userOperations: INodeProperties[] = [
 							companyName: '={{ $parameter.companyName || undefined }}',
 							department: '={{ $parameter.department || undefined }}',
 							mobilePhone: '={{ $parameter.mobilePhone || undefined }}',
-							businessPhones: '={{ $parameter.businessPhones ? $parameter.businessPhones.split(",").map(phone => phone.trim()).filter(phone => phone !== "") : undefined }}',
-							otherMails: '={{ $parameter.otherMails || undefined }}',
-							defaultAttributes: '={{ $parameter.defaultAttributes && $parameter.defaultAttributes !== "{}" && Object.keys(JSON.parse($parameter.defaultAttributes)).length > 0 ? JSON.parse($parameter.defaultAttributes) : undefined }}',
-							setManager: '={{ $parameter.setManager ? Object.fromEntries([["label", $parameter.setManager], ["value", $parameter.setManager], ["addedFields", {}]]) : undefined }}',
-							Scheduled: '={{ $parameter.Scheduled && $parameter.Scheduled.trim() !== "" ? {"enabled": true, "date": Math.floor(new Date($parameter.Scheduled).getTime() / 1000)} : {"enabled": false} }}',
-							password: '={{ $parameter.password || undefined }}',
-							webhook: '={{ $parameter.webhook || false }}',
-							email: '={{ $parameter.email || false }}',
-							psa: '={{ $parameter.psa || false }}',
-							copyFrom: '={{ $parameter.copyFromUser ? {value: $parameter.copyFromUser} : undefined }}',
+							businessPhones: stringList('businessPhones'),
+							otherMails: stringList('otherMails'),
+							setManager: pickerValue('setManager'),
+							copyFrom: pickerValue('copyFromUser'),
+							AddToGroups: pickerList('addToGroups'),
+							Scheduled: scheduledExpr,
+							PostExecution: postExecutionExpr,
+						},
 					},
 				},
 			},
+			{
+				name: 'Edit User',
+				value: 'updateUser',
+				description: "Change a user's profile, licenses, manager or group memberships",
+				action: 'Edit user',
+				routing: {
+					request: {
+						method: 'POST',
+						url: '/EditUser',
+						body: {
+							id: '={{ $parameter.userId }}',
+							tenantFilter: '={{ $parameter.tenantFilter }}',
+							// CIPP rebuilds the UPN from username + Domain, so both must always be sent
+							userPrincipalName: '={{ $parameter.userPrincipalName }}',
+							username: '={{ $parameter.userPrincipalName.split("@")[0] }}',
+							Domain: '={{ $parameter.userPrincipalName.split("@")[1] }}',
+							givenName: '={{ $parameter.updateFields.givenName || undefined }}',
+							surname: '={{ $parameter.updateFields.surname || undefined }}',
+							displayName: '={{ $parameter.updateFields.displayName || undefined }}',
+							jobTitle: '={{ $parameter.updateFields.jobTitle || undefined }}',
+							department: '={{ $parameter.updateFields.department || undefined }}',
+							companyName: '={{ $parameter.updateFields.companyName || undefined }}',
+							streetAddress: '={{ $parameter.updateFields.streetAddress || undefined }}',
+							city: '={{ $parameter.updateFields.city || undefined }}',
+							state: '={{ $parameter.updateFields.state || undefined }}',
+							postalCode: '={{ $parameter.updateFields.postalCode || undefined }}',
+							country: '={{ $parameter.updateFields.country || undefined }}',
+							mobilePhone: '={{ $parameter.updateFields.mobilePhone || undefined }}',
+							businessPhones: stringList('updateFields.businessPhones'),
+							otherMails: stringList('updateFields.otherMails'),
+							usageLocation: usageLocationExpr('updateFields.usageLocation'),
+							password: '={{ $parameter.updateFields.password || undefined }}',
+							MustChangePass:
+								'={{ $parameter.updateFields.password ? $parameter.updateFields.mustChangePass !== false : undefined }}',
+							setManager: pickerValue('updateFields.setManager'),
+							CopyFrom: pickerValue('updateFields.copyFrom'),
+							AddToGroups: pickerList('updateFields.addToGroups'),
+							RemoveFromGroups: pickerList('updateFields.removeFromGroups'),
+							licenses:
+								'={{ $parameter.updateFields.licenseSkuIds ? $parameter.updateFields.licenseSkuIds.split(",").map(s => s.trim()).filter(s => s !== "").map(s => ({ label: "License SKU: " + s, value: s, addedFields: {} })) : undefined }}',
+							removeLicenses:
+								'={{ $parameter.updateFields.licenseSkuIds ? $parameter.updateFields.replaceLicenses === true : undefined }}',
+						},
+					},
+				},
 			},
-
-			// {
-			// 	name: 'Add User Bulk',
-			// 	value: 'addUserBulk',
-			// 	action: 'Add user bulk',
-			// 	routing: {
-			// 		request: {
-			// 			method: 'POST',
-			// 			url: '/addUser',
-			// 			body: {
-			// 				label: '={{ $parameter.label }}',
-			// 				value: '={{ $parameter.value }}',
-			// 				setmananger: '={{ $parameter.setMananger }}',
-			// 				copyfrom: '={{ $parameter.copyfrom }}',
-			// 			},
-			// 		},
-			// 	},
-			// },
-			// {
-			// 	name: 'Edit User',
-			// 	value: 'updateUser',
-			// 	action: 'Edit user',
-			// 	routing: {
-			// 		request: {
-			// 			method: 'POST',
-			// 			url: '/editUser',
-			// 			body: {
-			// 				setmananger: '={{ $parameter.setMananger }}',
-			// 				removefromgroups: '={{ $parameter.removefromgroups }}',
-			// 				addtogroups: '={{ $parameter.addtogroups }}',
-			// 				copyfrom: '={{ $parameter.copyfrom }}',
-			// 				label: '={{ $parameter.label }}',
-			// 				value: '={{ $parameter.value }}',
-			// 			},
-			// 		},
-			// 	},
-			// },
 			{
 				name: 'Exec Restore Deleted User',
 				value: 'execRestoreDeletedUser',
+				description:
+					'Restore a deleted user (or other deleted directory object) from the recycle bin',
 				action: 'Exec restore deleted user',
 				routing: {
 					request: {
-						method: 'GET',
-						url: '/execRestoreDeletedUser',
-						qs: {
-							id: '={{ $parameter.userId }}',
+						method: 'POST',
+						url: '/ExecRestoreDeleted',
+						body: {
+							ID: '={{ $parameter.id }}',
 							tenantFilter: '={{ $parameter.tenantFilter }}',
 						},
 					},
@@ -143,7 +242,27 @@ export const userOperations: INodeProperties[] = [
 				routing: {
 					request: {
 						method: 'GET',
-						url: '/Listusers',
+						url: '/ListUsers',
+						qs: {
+							tenantFilter: '={{ $parameter.tenantFilter }}',
+							graphFilter: '={{ $parameter.listOptions.graphFilter || undefined }}',
+							UseReportDB: '={{ $parameter.listOptions.useReportDB ? true : undefined }}',
+						},
+					},
+				},
+			},
+			{
+				name: 'List Conditional Access Policies',
+				value: 'getUserConditionalAccessPolicies',
+				description: "List the tenant's Conditional Access policies",
+				action: 'List conditional access policies',
+				routing: {
+					request: {
+						method: 'GET',
+						url: '/ListConditionalAccessPolicies',
+						qs: {
+							tenantFilter: '={{ $parameter.tenantFilter }}',
+						},
 					},
 				},
 			},
@@ -154,27 +273,10 @@ export const userOperations: INodeProperties[] = [
 				routing: {
 					request: {
 						method: 'GET',
-						url: '/Listusers',
+						url: '/ListUsers',
 						qs: {
 							tenantFilter: '={{ $parameter.tenantFilter }}',
-							userId: '={{ $parameter.userId }}',
-							// includeLogonDetails: '={{ $parameter.includeLogonDetails }}',
-							// graphFilter: '={{ $parameter.graphFilter }}',
-						},
-					},
-				},
-			},
-			{
-				name: 'List User Conditional Access Policies',
-				value: 'getUserConditionalAccessPolicies',
-				action: 'List user conditional access policies',
-				routing: {
-					request: {
-						method: 'GET',
-						url: '/ListConditionalAccessPolicies',
-						qs: {
-							userId: '={{ $parameter.userId }}',
-							tenantFilter: '={{ $parameter.tenantFilter }}',
+							UserID: '={{ $parameter.userId }}',
 						},
 					},
 				},
@@ -203,7 +305,7 @@ export const userOperations: INodeProperties[] = [
 						url: '/ListUserDevices',
 						qs: {
 							tenantFilter: '={{ $parameter.tenantFilter }}',
-							userId: '={{ $parameter.userId }}',
+							UserID: '={{ $parameter.userId }}',
 						},
 					},
 				},
@@ -219,7 +321,6 @@ export const userOperations: INodeProperties[] = [
 						qs: {
 							tenantFilter: '={{ $parameter.tenantFilter }}',
 							userId: '={{ $parameter.userId }}',
-
 						},
 					},
 				},
@@ -227,15 +328,20 @@ export const userOperations: INodeProperties[] = [
 			{
 				name: 'Offboard User',
 				value: 'offboardUser',
+				description: 'Queue the CIPP offboarding job for one or more users',
 				action: 'Offboard user',
 				routing: {
 					request: {
 						method: 'POST',
 						url: '/ExecOffboardUser',
 						body: {
+							tenantFilter:
+								'={{ { value: $parameter.tenantDomain, label: ($parameter.tenantLabel ? $parameter.tenantLabel + " (" + $parameter.tenantDomain + ")" : $parameter.tenantDomain), type: "Tenant", addedFields: { defaultDomainName: $parameter.tenantDomain, displayName: $parameter.tenantLabel || $parameter.tenantDomain } } }}',
+							user: '={{ $parameter.userEmail.split(",").map(e => e.trim()).filter(e => e !== "").map(e => ({ value: e, label: ($parameter.userName && !$parameter.userEmail.includes(",")) ? $parameter.userName + " (" + e + ")" : e, addedFields: {} })) }}',
 							ConvertToShared: '={{ $parameter.ConvertToShared }}',
-							forward: '={{ $parameter.forward ? [Object.fromEntries([["label", $parameter.forward], ["value", $parameter.forward]])] : undefined }}',
+							RemoveLicenses: '={{ $parameter.RemoveLicenses }}',
 							ResetPass: '={{ $parameter.ResetPass }}',
+							DeleteUser: '={{ $parameter.DeleteUser }}',
 							RemoveMFADevices: '={{ $parameter.RemoveMFADevices }}',
 							RevokeSessions: '={{ $parameter.RevokeSessions }}',
 							RemoveGroups: '={{ $parameter.RemoveGroups }}',
@@ -245,39 +351,200 @@ export const userOperations: INodeProperties[] = [
 							DisableSignIn: '={{ $parameter.DisableSignIn }}',
 							HideFromGAL: '={{ $parameter.HideFromGAL }}',
 							removeCalendarInvites: '={{ $parameter.removeCalendarInvites }}',
-							Scheduled: '={{ $parameter.Scheduled && $parameter.Scheduled.trim() !== "" ? {"enabled": true, "date": Math.floor(new Date($parameter.Scheduled).getTime() / 1000)} : {"enabled": false} }}',
-							tenantFilter: '={{ Object.fromEntries([["value", $parameter.tenantDomain], ["label", $parameter.tenantLabel + " (" + $parameter.tenantDomain + ")"], ["type", "Tenant"], ["addedFields", Object.fromEntries([["defaultDomainName", $parameter.tenantDomain], ["displayName", $parameter.tenantLabel], ["customerId", $parameter.customerId || ""]])]]) }}',
-							user: '={{ [Object.fromEntries([["label", $parameter.userName + " (" + $parameter.userEmail + ")"], ["value", $parameter.userEmail], ["addedFields", {}]])] }}',
 							ClearImmutableId: '={{ $parameter.ClearImmutableId }}',
 							disableForwarding: '={{ $parameter.disableForwarding }}',
-							KeepCopy: '={{ $parameter.KeepCopy }}',
-							RemoveLicenses: '={{ $parameter.RemoveLicenses }}',
-							DeleteUser: '={{ $parameter.DeleteUser }}'
+							forward:
+								'={{ $parameter.forward ? { value: $parameter.forward, label: $parameter.forward } : undefined }}',
+							KeepCopy: '={{ $parameter.forward ? $parameter.KeepCopy : undefined }}',
+							removeCalendarPermissions:
+								'={{ $parameter.offboardOptions.removeCalendarPermissions }}',
+							WipeMobile: '={{ $parameter.offboardOptions.WipeMobile }}',
+							RemoveGroupOwnership: '={{ $parameter.offboardOptions.RemoveGroupOwnership }}',
+							NewGroupOwner: pickerValue('offboardOptions.NewGroupOwner'),
+							RemoveRoles: '={{ $parameter.offboardOptions.RemoveRoles }}',
+							RemoveTeamsPhoneDID: '={{ $parameter.offboardOptions.RemoveTeamsPhoneDID }}',
+							DisableOneDriveSharing: '={{ $parameter.offboardOptions.DisableOneDriveSharing }}',
+							OOO: '={{ $parameter.offboardOptions.OOO || undefined }}',
+							AccessNoAutomap: pickerList('offboardOptions.AccessNoAutomap'),
+							AccessAutomap: pickerList('offboardOptions.AccessAutomap'),
+							AccessSendAs: pickerList('offboardOptions.AccessSendAs'),
+							AccessSendOnBehalf: pickerList('offboardOptions.AccessSendOnBehalf'),
+							OnedriveAccess: pickerList('offboardOptions.OnedriveAccess'),
+							reference: '={{ $parameter.offboardOptions.reference || undefined }}',
+							Scheduled: scheduledExpr,
+							PostExecution:
+								'={{ ($parameter.webhook || $parameter.email || $parameter.psa) ? { "webhook": $parameter.webhook === true, "email": $parameter.email === true, "psa": $parameter.psa === true } : undefined }}',
 						},
 					},
 				},
 			},
-			// {
-			// 	name: 'Universal Search',
-			// 	value: 'universalSearch',
-			// 	action: 'Universal search',
-			// 	routing: {
-			// 		request: {
-			// 			method: 'GET',
-			// 			url: '/execUniversalsearch',
-			// 			body: {
-			// 				name: '={{ $parameter.name }}',
-			// 			},
-			// 		},
-			// 	},
-			// },
+			{
+				name: 'Universal Search',
+				value: 'universalSearch',
+				description: 'Search users, groups, applications or licenses across all tenants',
+				action: 'Universal search',
+				routing: {
+					request: {
+						method: 'GET',
+						url: '/ExecUniversalSearchV2',
+						qs: {
+							searchTerms: '={{ $parameter.name }}',
+							type: '={{ $parameter.searchType }}',
+							limit: '={{ $parameter.limit }}',
+						},
+					},
+				},
+			},
 		],
 		default: 'getUser',
-	}
+	},
 ];
 
+// ----------------------------------------------------------------------------
+//  Fields
+// ----------------------------------------------------------------------------
+
 export const userFields: INodeProperties[] = [
-	// Add User Fields
+	// ------------------------------------------------------------------
+	//  Shared: tenant and user
+	// ------------------------------------------------------------------
+	{
+		displayName: 'Tenant Filter',
+		name: 'tenantFilter',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'contoso.onmicrosoft.com',
+		description: 'Tenant domain or ID',
+		displayOptions: show([
+			'addGuest',
+			'addUser',
+			'updateUser',
+			'execRestoreDeletedUser',
+			'getUser',
+			'getUserConditionalAccessPolicies',
+			'getUserCounts',
+			'getUserDevices',
+			'getUserGroups',
+		]),
+	},
+	{
+		displayName: 'Tenant Filter',
+		name: 'tenantFilter',
+		type: 'string',
+		default: 'AllTenants',
+		required: true,
+		description: 'Tenant domain or ID, or "AllTenants" to list users from every tenant',
+		displayOptions: show(['getMany']),
+	},
+	{
+		displayName: 'User ID',
+		name: 'userId',
+		type: 'string',
+		default: '',
+		required: true,
+		description: 'Object ID or UPN of the user',
+		displayOptions: show(['getUser', 'getUserDevices', 'getUserGroups']),
+	},
+	{
+		displayName: 'User ID',
+		name: 'userId',
+		type: 'string',
+		default: '',
+		required: true,
+		description: 'Object ID (GUID) of the user to edit',
+		displayOptions: show(['updateUser']),
+	},
+	{
+		displayName: 'Deleted Object ID',
+		name: 'id',
+		type: 'string',
+		default: '',
+		required: true,
+		description: 'Object ID (GUID) of the deleted user',
+		displayOptions: show(['execRestoreDeletedUser']),
+	},
+
+	// ------------------------------------------------------------------
+	//  user: getMany
+	// ------------------------------------------------------------------
+	{
+		displayName: 'Options',
+		name: 'listOptions',
+		type: 'collection',
+		placeholder: 'Add Option',
+		default: {},
+		displayOptions: show(['getMany']),
+		options: [
+			{
+				displayName: 'Graph Filter',
+				name: 'graphFilter',
+				type: 'string',
+				default: '',
+				placeholder: 'accountEnabled eq false',
+				description: 'OData $filter passed to Microsoft Graph',
+			},
+			{
+				displayName: 'Use Report Database',
+				name: 'useReportDB',
+				type: 'boolean',
+				default: false,
+				description:
+					"Whether to read from CIPP's cached reporting database, which is much faster but may be out of date",
+			},
+		],
+	},
+
+	// ------------------------------------------------------------------
+	//  user: addGuest
+	// ------------------------------------------------------------------
+	{
+		displayName: 'Display Name',
+		name: 'displayname',
+		type: 'string',
+		default: '',
+		required: true,
+		displayOptions: show(['addGuest']),
+	},
+	{
+		displayName: 'Email Address',
+		name: 'emailaddress',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'name@example.com',
+		displayOptions: show(['addGuest']),
+	},
+	{
+		displayName: 'Send Invite',
+		name: 'sendInvite',
+		type: 'boolean',
+		default: true,
+		description: 'Whether Microsoft should email the invitation to the guest',
+		displayOptions: show(['addGuest']),
+	},
+	{
+		displayName: 'Invite Message',
+		name: 'message',
+		type: 'string',
+		typeOptions: { rows: 3 },
+		default: '',
+		description: 'Custom text for the invitation email',
+		displayOptions: show(['addGuest']),
+	},
+	{
+		displayName: 'Redirect URL',
+		name: 'redirecturl',
+		type: 'string',
+		default: '',
+		placeholder: 'https://myapps.microsoft.com',
+		description: 'Where the guest lands after accepting. Defaults to https://myapps.microsoft.com.',
+		displayOptions: show(['addGuest']),
+	},
+
+	// ------------------------------------------------------------------
+	//  user: addUser
+	// ------------------------------------------------------------------
 	{
 		displayName: 'Usage Location',
 		name: 'usageLocation',
@@ -285,58 +552,8 @@ export const userFields: INodeProperties[] = [
 		default: 'US',
 		required: true,
 		description: 'The usage location for the user',
-		options: [
-			{ name: 'Argentina', value: 'AR' },
-			{ name: 'Australia', value: 'AU' },
-			{ name: 'Austria', value: 'AT' },
-			{ name: 'Belgium', value: 'BE' },
-			{ name: 'Brazil', value: 'BR' },
-			{ name: 'Canada', value: 'CA' },
-			{ name: 'Chile', value: 'CL' },
-			{ name: 'Colombia', value: 'CO' },
-			{ name: 'Czechia', value: 'CZ' },
-			{ name: 'Denmark', value: 'DK' },
-			{ name: 'Egypt', value: 'EG' },
-			{ name: 'Finland', value: 'FI' },
-			{ name: 'France', value: 'FR' },
-			{ name: 'Germany', value: 'DE' },
-			{ name: 'Hong Kong', value: 'HK' },
-			{ name: 'India', value: 'IN' },
-			{ name: 'Indonesia', value: 'ID' },
-			{ name: 'Ireland', value: 'IE' },
-			{ name: 'Israel', value: 'IL' },
-			{ name: 'Italy', value: 'IT' },
-			{ name: 'Japan', value: 'JP' },
-			{ name: 'Korea (Republic Of)', value: 'KR' },
-			{ name: 'Malaysia', value: 'MY' },
-			{ name: 'Mexico', value: 'MX' },
-			{ name: 'Netherlands', value: 'NL' },
-			{ name: 'New Zealand', value: 'NZ' },
-			{ name: 'Norway', value: 'NO' },
-			{ name: 'Peru', value: 'PE' },
-			{ name: 'Philippines', value: 'PH' },
-			{ name: 'Poland', value: 'PL' },
-			{ name: 'Portugal', value: 'PT' },
-			{ name: 'Qatar', value: 'QA' },
-			{ name: 'Saudi Arabia', value: 'SA' },
-			{ name: 'Singapore', value: 'SG' },
-			{ name: 'South Africa', value: 'ZA' },
-			{ name: 'Spain', value: 'ES' },
-			{ name: 'Sweden', value: 'SE' },
-			{ name: 'Switzerland', value: 'CH' },
-			{ name: 'Taiwan', value: 'TW' },
-			{ name: 'Thailand', value: 'TH' },
-			{ name: 'United Arab Emirates', value: 'AE' },
-			{ name: 'United Kingdom', value: 'GB' },
-			{ name: 'United States of America', value: 'US' },
-			{ name: 'Uruguay', value: 'UY' },
-		],
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['addUser'],
-			},
-		},
+		options: usageLocations,
+		displayOptions: show(['addUser']),
 	},
 	{
 		displayName: 'First Name',
@@ -344,13 +561,7 @@ export const userFields: INodeProperties[] = [
 		type: 'string',
 		default: '',
 		required: true,
-		description: 'The first name of the user',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['addUser'],
-			},
-		},
+		displayOptions: show(['addUser']),
 	},
 	{
 		displayName: 'Last Name',
@@ -358,13 +569,7 @@ export const userFields: INodeProperties[] = [
 		type: 'string',
 		default: '',
 		required: true,
-		description: 'The last name of the user',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['addUser'],
-			},
-		},
+		displayOptions: show(['addUser']),
 	},
 	{
 		displayName: 'Display Name',
@@ -372,13 +577,7 @@ export const userFields: INodeProperties[] = [
 		type: 'string',
 		default: '',
 		required: true,
-		description: 'The display name of the user',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['addUser'],
-			},
-		},
+		displayOptions: show(['addUser']),
 	},
 	{
 		displayName: 'Username',
@@ -387,12 +586,7 @@ export const userFields: INodeProperties[] = [
 		default: '',
 		required: true,
 		description: 'The username for the user (without domain)',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['addUser'],
-			},
-		},
+		displayOptions: show(['addUser']),
 	},
 	{
 		displayName: 'Primary Domain',
@@ -400,13 +594,8 @@ export const userFields: INodeProperties[] = [
 		type: 'string',
 		default: '',
 		required: true,
-		description: 'Primary domain for the user (e.g., n8layer.com)',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['addUser'],
-			},
-		},
+		placeholder: 'contoso.com',
+		displayOptions: show(['addUser']),
 	},
 	{
 		displayName: 'Auto Generate Password',
@@ -414,841 +603,336 @@ export const userFields: INodeProperties[] = [
 		type: 'boolean',
 		default: true,
 		description: 'Whether to automatically generate a password',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['addUser'],
-			},
-		},
+		displayOptions: show(['addUser']),
+	},
+	{
+		displayName: 'Password',
+		name: 'password',
+		type: 'string',
+		typeOptions: { password: true },
+		default: '',
+		displayOptions: show(['addUser'], { Autopassword: [false] }),
 	},
 	{
 		displayName: 'Must Change Password',
 		name: 'MustChangePass',
 		type: 'boolean',
 		default: true,
-		description: 'Whether the user must change their password at next login',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['addUser'],
-			},
-		},
+		description: 'Whether the user must change their password at next sign-in',
+		displayOptions: show(['addUser']),
 	},
 	{
-		displayName: 'Remove Licenses',
-		name: 'removeLicenses',
-		type: 'boolean',
-		default: false,
-		description: 'Whether to remove licenses from the user',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['addUser'],
-			},
-		},
-	},
-	{
-		displayName: 'License SKU ID',
+		displayName: 'License SKU IDs',
 		name: 'licenseSkuIds',
 		type: 'string',
 		default: '',
-		description: 'Comma-separated list of license SKU to assign to the user (e.g., "00e1ec7b-e4a3-40d1-9441-b69b597ab222")',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['addUser'],
-			},
-		},
+		description:
+			'Comma-separated license SKU IDs to assign (e.g. "f245ecc8-75af-4f8e-b61f-27d8114de5f3")',
+		displayOptions: show(['addUser']),
 	},
 	{
 		displayName: 'Enable Sherweb License Purchase',
 		name: 'sherweb',
 		type: 'boolean',
 		default: false,
-		description: 'Whether to purchase a new Sherweb license if licenses are unavailable',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['addUser'],
-			},
-		},
+		description: 'Whether to buy a Sherweb license when none are free',
+		displayOptions: show(['addUser']),
 	},
 	{
 		displayName: 'Sherweb License SKU',
 		name: 'sherwebLicense',
 		type: 'string',
 		default: '',
-		description: 'The Sherweb license SKU to purchase (e.g., "M365-SMB-BUSINESS-STANDARD")',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['addUser'],
-				sherweb: [true],
-			},
-		},
+		required: true,
+		placeholder: 'M365-SMB-BUSINESS-STANDARD',
+		displayOptions: show(['addUser'], { sherweb: [true] }),
 	},
 	{
 		displayName: 'Job Title',
 		name: 'jobTitle',
 		type: 'string',
 		default: '',
-		description: 'The job title of the user',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['addUser'],
-			},
-		},
-	},
-	{
-		displayName: 'Street Address',
-		name: 'streetAddress',
-		type: 'string',
-		default: '',
-		description: 'The street address of the user',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['addUser'],
-			},
-		},
-	},
-	{
-		displayName: 'City',
-		name: 'city',
-		type: 'string',
-		default: '',
-		description: 'The city of the user',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['addUser'],
-			},
-		},
-	},
-	{
-		displayName: 'State/Province',
-		name: 'state',
-		type: 'string',
-		default: '',
-		description: 'The state or province of the user',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['addUser'],
-			},
-		},
-	},
-	{
-		displayName: 'Postal Code',
-		name: 'postalCode',
-		type: 'string',
-		default: '',
-		description: 'The postal code of the user',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['addUser'],
-			},
-		},
-	},
-	{
-		displayName: 'Country',
-		name: 'country',
-		type: 'string',
-		default: '',
-		description: 'The country of the user',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['addUser'],
-			},
-		},
-	},
-	{
-		displayName: 'Company Name',
-		name: 'companyName',
-		type: 'string',
-		default: '',
-		description: 'The company name of the user',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['addUser'],
-			},
-		},
+		displayOptions: show(['addUser']),
 	},
 	{
 		displayName: 'Department',
 		name: 'department',
 		type: 'string',
 		default: '',
-		description: 'The department of the user',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['addUser'],
-			},
-		},
+		displayOptions: show(['addUser']),
+	},
+	{
+		displayName: 'Company Name',
+		name: 'companyName',
+		type: 'string',
+		default: '',
+		displayOptions: show(['addUser']),
+	},
+	{
+		displayName: 'Street Address',
+		name: 'streetAddress',
+		type: 'string',
+		default: '',
+		displayOptions: show(['addUser']),
+	},
+	{
+		displayName: 'City',
+		name: 'city',
+		type: 'string',
+		default: '',
+		displayOptions: show(['addUser']),
+	},
+	{
+		displayName: 'State/Province',
+		name: 'state',
+		type: 'string',
+		default: '',
+		displayOptions: show(['addUser']),
+	},
+	{
+		displayName: 'Postal Code',
+		name: 'postalCode',
+		type: 'string',
+		default: '',
+		displayOptions: show(['addUser']),
+	},
+	{
+		displayName: 'Country',
+		name: 'country',
+		type: 'string',
+		default: '',
+		displayOptions: show(['addUser']),
 	},
 	{
 		displayName: 'Mobile Phone',
 		name: 'mobilePhone',
 		type: 'string',
 		default: '',
-		description: 'The mobile phone number of the user',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['addUser'],
-			},
-		},
+		displayOptions: show(['addUser']),
 	},
 	{
 		displayName: 'Business Phones',
 		name: 'businessPhones',
 		type: 'string',
 		default: '',
-		description: 'Business phone numbers (comma-separated, e.g., "+1-555-123-4567, +1-555-987-6543")',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['addUser'],
-			},
-		},
+		description: 'Comma-separated business phone numbers',
+		displayOptions: show(['addUser']),
 	},
 	{
 		displayName: 'Other Email Addresses',
 		name: 'otherMails',
 		type: 'string',
 		default: '',
-		description: 'Additional email addresses for the user (comma-separated)',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['addUser'],
-			},
-		},
+		description: 'Comma-separated alternative email addresses',
+		displayOptions: show(['addUser']),
 	},
 	{
 		displayName: 'Default Attributes',
 		name: 'defaultAttributes',
 		type: 'json',
 		default: '{}',
-		description: 'Default attributes for the user (JSON format)',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['addUser'],
-			},
-		},
+		description:
+			'Extra Graph user properties to set, as JSON. Both { "employeeId": "123" } and { "employeeId": { "value": "123" } } work.',
+		displayOptions: show(['addUser']),
 	},
 	{
 		displayName: 'Set Manager',
 		name: 'setManager',
 		type: 'string',
 		default: '',
-		description: 'Manager email address',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['addUser'],
-			},
-		},
-	},
-	// {
-	// 	displayName: 'Scheduled Creation',
-	// 	name: 'Scheduled',
-	// 	type: 'string',
-	// 	default: '',
-	// 	description: 'Schedule user creation for a specific date/time (e.g., "2024-12-31T23:59:59Z"). Leave empty for immediate creation.',
-	// 	displayOptions: {
-	// 		show: {
-	// 			resource: ['user'],
-	// 			operation: ['addUser'],
-	// 		},
-	// 	},
-	// },
-	{
-		displayName: 'Password',
-		name: 'password',
-		type: 'string',
-		typeOptions: {
-			password: true,
-		},
-		default: '',
-		description: 'Manual password (only used if Auto Generate Password is false)',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['addUser'],
-				Autopassword: [false],
-			},
-		},
+		description: "UPN or object ID of the user's manager",
+		displayOptions: show(['addUser']),
 	},
 	{
-		displayName: 'Send to Webhook',
-		name: 'webhook',
-		type: 'boolean',
-		default: false,
-		description: 'Whether to send results to webhook',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['addUser'],
-			},
-		},
-	},
-	{
-		displayName: 'Send to Email',
-		name: 'email',
-		type: 'boolean',
-		default: false,
-		description: 'Whether to send results to email',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['addUser'],
-			},
-		},
-	},
-	{
-		displayName: 'Send to PSA',
-		name: 'psa',
-		type: 'boolean',
-		default: false,
-		description: 'Whether to send results to PSA',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['addUser'],
-			},
-		},
-	},
-	{
-		displayName: 'Copy From User',
+		displayName: 'Copy Groups From User',
 		name: 'copyFromUser',
 		type: 'string',
 		default: '',
-		description: 'User ID or UPN to copy group memberships from',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['addUser'],
-			},
-		},
-	},
-	{
-		displayName: 'User ID',
-		name: 'userId',
-		type: 'string',
-		default: '',
-		required: true,
-		description: 'The user ID to use for the user. This is the ID of the user.',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['getUser', 'getUserConditionalAccessPolicies', 'getUserDevices', 'getUserGroups'],
-			},
-		},
-	},
-	{
-		displayName: 'Tenant Filter',
-		name: 'tenantFilter',
-		type: 'string',
-		default: '',
-		required: true,
-		description: 'The tenant filter to use for the user. This is the tenant ID of the user.',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['getUser', 'getUserConditionalAccessPolicies', 'getUserCounts', 'getUserDevices', 'getUserGroups'],
-			},
-		},
-	},
-	// {
-	// 	displayName: 'Include Logon Details',
-	// 	name: 'includeLogonDetails',
-	// 	type: 'string',
-	// 	default: 'false',
-	// 	options: [
-	// 		{
-	// 			name: 'True',
-	// 			value: 'true',
-	// 		},
-	// 		{
-	// 			name: 'False',
-	// 			value: 'false',
-	// 		},
-	// 	],
-	// 	displayOptions: {
-	// 		show: {
-	// 			resource: ['user'],
-	// 			operation: ['getUser'],
-	// 		},
-	// 	},
-	// },
-	// {
-	// 	displayName: 'Graph Filter',
-	// 	name: 'graphFilter',
-	// 	type: 'string',
-	// 	default: '',
-	// 	displayOptions: {
-	// 		show: {
-	// 			resource: ['user'],
-	// 			operation: ['getUser'],
-	// 		},
-	// 	},
-	// },
-	{
-		displayName: 'Set Manager',
-		name: 'setMananger',
-		type: 'string',
-		default: '',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['updateUser'],
-			},
-		},
-	},
-	{
-		displayName: 'Remove From Groups',
-		name: 'removefromgroups',
-		type: 'string',
-		default: '',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['updateUser'],
-			},
-		},
+		description: 'UPN or object ID of a user whose group memberships to copy',
+		displayOptions: show(['addUser']),
 	},
 	{
 		displayName: 'Add to Groups',
-		name: 'addtogroups',
+		name: 'addToGroups',
 		type: 'string',
 		default: '',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['updateUser'],
-			},
-		},
+		description: 'Comma-separated object IDs of groups to add the new user to',
+		displayOptions: show(['addUser']),
 	},
+
+	// ------------------------------------------------------------------
+	//  user: updateUser
+	// ------------------------------------------------------------------
 	{
-		displayName: 'Copy From',
-		name: 'copyfrom',
-		type: 'string',
-		default: '',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['updateUser'],
-			},
-		},
-	},
-	{
-		displayName: 'Label',
-		name: 'label',
-		type: 'string',
-		default: '',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['updateUser'],
-			},
-		},
-	},
-	{
-		displayName: 'Value',
-		name: 'value',
-		type: 'string',
-		default: '',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['updateUser'],
-			},
-		},
-	},
-	{
-		displayName: 'ID',
-		name: 'id',
+		displayName: 'User Principal Name',
+		name: 'userPrincipalName',
 		type: 'string',
 		default: '',
 		required: true,
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['execRestoreDeletedUser'],
-			},
-		},
+		placeholder: 'jane@contoso.com',
+		description:
+			"The user's UPN. Enter the current UPN to keep it, or a new one to rename the user. CIPP always needs it.",
+		displayOptions: show(['updateUser']),
 	},
 	{
-		displayName: 'Tenant Filter',
-		name: 'tenantFilter',
-		type: 'string',
-		default: '',
-		required: true,
-		description: 'The tenant ID of the user or the domain name (e.g., "n8layer.com")',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['execRestoreDeletedUser', 'addGuest', 'addUser'],
+		displayName: 'Update Fields',
+		name: 'updateFields',
+		type: 'collection',
+		placeholder: 'Add Field',
+		default: {},
+		displayOptions: show(['updateUser']),
+		options: [
+			{
+				displayName: 'Add to Groups',
+				name: 'addToGroups',
+				type: 'string',
+				default: '',
+				description: 'Comma-separated object IDs of groups to add the user to',
 			},
-		},
-	},
-	{
-		displayName: 'Display Name',
-		name: 'displayname',
-		type: 'string',
-		default: '',
-		required: true,
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['addGuest'],
+			{
+				displayName: 'Business Phones',
+				name: 'businessPhones',
+				type: 'string',
+				default: '',
+				description: 'Comma-separated business phone numbers',
 			},
-		},
-	},
-	{
-		displayName: 'Email Address',
-		name: 'emailaddress',
-		type: 'string',
-		default: '',
-		required: true,
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['addGuest'],
+			{ displayName: 'City', name: 'city', type: 'string', default: '' },
+			{ displayName: 'Company Name', name: 'companyName', type: 'string', default: '' },
+			{
+				displayName: 'Copy Groups From User',
+				name: 'copyFrom',
+				type: 'string',
+				default: '',
+				description: 'UPN or object ID of a user whose group memberships to copy',
 			},
-		},
-	},
-	{
-		displayName: 'Name',
-		name: 'name',
-		type: 'string',
-		default: '',
-		required: true,
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['universalSearch'],
+			{ displayName: 'Country', name: 'country', type: 'string', default: '' },
+			{ displayName: 'Department', name: 'department', type: 'string', default: '' },
+			{ displayName: 'Display Name', name: 'displayName', type: 'string', default: '' },
+			{ displayName: 'First Name', name: 'givenName', type: 'string', default: '' },
+			{ displayName: 'Job Title', name: 'jobTitle', type: 'string', default: '' },
+			{ displayName: 'Last Name', name: 'surname', type: 'string', default: '' },
+			{
+				displayName: 'License SKU IDs',
+				name: 'licenseSkuIds',
+				type: 'string',
+				default: '',
+				description: 'Comma-separated license SKU IDs to assign',
 			},
-		},
-	},
-	// Offboard User Fields
-	{
-		displayName: 'Convert to Shared',
-		name: 'ConvertToShared',
-		type: 'boolean',
-		default: true,
-		description: 'Whether to convert the user mailbox to a shared mailbox',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['offboardUser'],
+			{ displayName: 'Mobile Phone', name: 'mobilePhone', type: 'string', default: '' },
+			{
+				displayName: 'Must Change Password',
+				name: 'mustChangePass',
+				type: 'boolean',
+				default: true,
+				description: 'Whether the user must change the new password at next sign-in',
 			},
-		},
-	},
-	{
-		displayName: 'Remove Licenses',
-		name: 'RemoveLicenses',
-		type: 'boolean',
-		default: true,
-		description: 'Whether to remove all licenses from the user',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['offboardUser'],
+			{
+				displayName: 'Other Email Addresses',
+				name: 'otherMails',
+				type: 'string',
+				default: '',
+				description: 'Comma-separated alternative email addresses',
 			},
-		},
-	},
-	{
-		displayName: 'Reset Password',
-		name: 'ResetPass',
-		type: 'boolean',
-		default: true,
-		description: 'Whether to reset the user password',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['offboardUser'],
+			{
+				displayName: 'Password',
+				name: 'password',
+				type: 'string',
+				typeOptions: { password: true },
+				default: '',
+				description: 'Set a new password',
 			},
-		},
-	},
-	{
-		displayName: 'Delete User',
-		name: 'DeleteUser',
-		type: 'boolean',
-		default: true,
-		description: 'Whether to delete the user account',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['offboardUser'],
+			{ displayName: 'Postal Code', name: 'postalCode', type: 'string', default: '' },
+			{
+				displayName: 'Remove From Groups',
+				name: 'removeFromGroups',
+				type: 'string',
+				default: '',
+				description: 'Comma-separated object IDs of groups to remove the user from',
 			},
-		},
-	},
-	{
-		displayName: 'Remove MFA Devices',
-		name: 'RemoveMFADevices',
-		type: 'boolean',
-		default: true,
-		description: 'Whether to remove all MFA devices from the user',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['offboardUser'],
+			{
+				displayName: 'Replace Existing Licenses',
+				name: 'replaceLicenses',
+				type: 'boolean',
+				default: false,
+				description:
+					'Whether to remove licenses that are not in License SKU IDs (otherwise the listed licenses are only added)',
 			},
-		},
-	},
-	{
-		displayName: 'Revoke Sessions',
-		name: 'RevokeSessions',
-		type: 'boolean',
-		default: true,
-		description: 'Whether to revoke all active sessions for the user',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['offboardUser'],
+			{
+				displayName: 'Set Manager',
+				name: 'setManager',
+				type: 'string',
+				default: '',
+				description: "UPN or object ID of the user's manager",
 			},
-		},
-	},
-	{
-		displayName: 'Remove Groups',
-		name: 'RemoveGroups',
-		type: 'boolean',
-		default: true,
-		description: 'Whether to remove the user from all groups',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['offboardUser'],
+			{ displayName: 'State/Province', name: 'state', type: 'string', default: '' },
+			{ displayName: 'Street Address', name: 'streetAddress', type: 'string', default: '' },
+			{
+				displayName: 'Usage Location',
+				name: 'usageLocation',
+				type: 'options',
+				default: 'US',
+				options: usageLocations,
 			},
-		},
+		],
 	},
-	{
-		displayName: 'Remove Permissions',
-		name: 'removePermissions',
-		type: 'boolean',
-		default: true,
-		description: 'Whether to remove all permissions assigned to the user',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['offboardUser'],
-			},
-		},
-	},
-	{
-		displayName: 'Remove Mobile',
-		name: 'RemoveMobile',
-		type: 'boolean',
-		default: true,
-		description: 'Whether to remove mobile device access for the user',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['offboardUser'],
-			},
-		},
-	},
-	{
-		displayName: 'Remove Rules',
-		name: 'RemoveRules',
-		type: 'boolean',
-		default: true,
-		description: 'Whether to remove all rules associated with the user',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['offboardUser'],
-			},
-		},
-	},
-	{
-		displayName: 'Disable Sign In',
-		name: 'DisableSignIn',
-		type: 'boolean',
-		default: true,
-		description: 'Whether to disable sign-in for the user',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['offboardUser'],
-			},
-		},
-	},
-	{
-		displayName: 'Hide From GAL',
-		name: 'HideFromGAL',
-		type: 'boolean',
-		default: true,
-		description: 'Whether to hide the user from the Global Address List',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['offboardUser'],
-			},
-		},
-	},
-	{
-		displayName: 'Remove Calendar Invites',
-		name: 'removeCalendarInvites',
-		type: 'boolean',
-		default: true,
-		description: 'Whether to remove all calendar invites for the user',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['offboardUser'],
-			},
-		},
-	},
-	{
-		displayName: 'Clear Immutable ID',
-		name: 'ClearImmutableId',
-		type: 'boolean',
-		default: true,
-		description: 'Whether to clear the immutable ID for the user',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['offboardUser'],
-			},
-		},
-	},
-	{
-		displayName: 'Disable Forwarding',
-		name: 'disableForwarding',
-		type: 'boolean',
-		default: false,
-		description: 'Whether to disable email forwarding for the user',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['offboardUser'],
-			},
-		},
-	},
-	{
-		displayName: 'Keep Copy',
-		name: 'KeepCopy',
-		type: 'boolean',
-		default: false,
-		description: 'Whether to keep a copy of user data',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['offboardUser'],
-			},
-		},
-	},
+
+	// ------------------------------------------------------------------
+	//  user: addUser + offboardUser (schedule and notifications)
+	// ------------------------------------------------------------------
 	{
 		displayName: 'Scheduled',
 		name: 'Scheduled',
 		type: 'dateTime',
 		default: '',
-		description: 'The date and time when the operation will be scheduled',
-		typeOptions: {
-			timeFormat: 'HH:mm',
-			minuteStep: 15,
-			alwaysOpenEditWindow: true,
-		},
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['offboardUser'],
-			},
-		},
+		description: 'Run at this date and time instead of now. Leave empty to run immediately.',
+		displayOptions: show(['addUser', 'offboardUser']),
 	},
-	// {
-	// 	displayName: 'Scheduled',
-	// 	name: 'Scheduled',
-	// 	type: 'json',
-	// 	default: '{"enabled":false}',
-	// 	description: 'Schedule the offboarding operation (JSON format). Set enabled to true and add date field if needed.',
-	// 	displayOptions: {
-	// 		show: {
-	// 			resource: ['user'],
-	// 			operation: ['offboardUser'],
-	// 		},
-	// 	},
-	// },
+	{
+		displayName: 'Send Results to Webhook',
+		name: 'webhook',
+		type: 'boolean',
+		default: false,
+		description: 'Whether CIPP sends the results to its configured webhook',
+		displayOptions: show(['addUser', 'offboardUser']),
+	},
+	{
+		displayName: 'Send Results to Email',
+		name: 'email',
+		type: 'boolean',
+		default: false,
+		description: 'Whether CIPP emails the results to its configured address',
+		displayOptions: show(['addUser', 'offboardUser']),
+	},
+	{
+		displayName: 'Send Results to PSA',
+		name: 'psa',
+		type: 'boolean',
+		default: false,
+		description: 'Whether CIPP sends the results to the configured PSA',
+		displayOptions: show(['addUser', 'offboardUser']),
+	},
+
+	// ------------------------------------------------------------------
+	//  user: offboardUser
+	// ------------------------------------------------------------------
+	{
+		displayName: 'Tenant Domain',
+		name: 'tenantDomain',
+		type: 'string',
+		default: '',
+		required: true,
+		placeholder: 'contoso.com',
+		description: 'Default domain name of the tenant',
+		displayOptions: show(['offboardUser']),
+	},
 	{
 		displayName: 'Tenant Label',
 		name: 'tenantLabel',
 		type: 'string',
 		default: '',
-		required: true,
-		placeholder: '*Partner Tenant',
-		description: 'The display name for the tenant',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['offboardUser'],
-			},
-		},
-	},
-	{
-		displayName: 'Domain',
-		name: 'tenantDomain',
-		type: 'string',
-		default: '',
-		required: true,
-		placeholder: 'n8layer.com',
-		description: 'The domain name of the tenant',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['offboardUser'],
-			},
-		},
-	},
-	{
-		displayName: 'Forward',
-		name: 'forward',
-		type: 'string',
-		default: '',
-		description: 'The email address to forward the user\'s email to',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['offboardUser'],
-			},
-		},
-	},
-	// {
-	// 	displayName: 'Customer ID',
-	// 	name: 'customerId',
-	// 	type: 'string',
-	// 	default: '',
-	// 	placeholder: 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx',
-	// 	description: 'The customer ID (GUID) for the tenant (optional)',
-	// 	displayOptions: {
-	// 		show: {
-	// 			resource: ['user'],
-	// 			operation: ['offboardUser'],
-	// 		},
-	// 	},
-	// },
-	{
-		displayName: 'User Name',
-		name: 'userName',
-		type: 'string',
-		default: '',
-		required: true,
-		placeholder: 'First Last',
-		description: 'The display name of the user to offboard',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['offboardUser'],
-			},
-		},
+		placeholder: 'Contoso Ltd',
+		description: 'Display name of the tenant, shown in CIPP. Optional.',
+		displayOptions: show(['offboardUser']),
 	},
 	{
 		displayName: 'User Email',
@@ -1256,13 +940,280 @@ export const userFields: INodeProperties[] = [
 		type: 'string',
 		default: '',
 		required: true,
-		placeholder: 'firstlast@n8layer.com',
-		description: 'The email address (UPN) of the user to offboard',
-		displayOptions: {
-			show: {
-				resource: ['user'],
-				operation: ['offboardUser'],
+		placeholder: 'jane@contoso.com',
+		description: 'UPN of the user to offboard. Separate several users with commas.',
+		displayOptions: show(['offboardUser']),
+	},
+	{
+		displayName: 'User Name',
+		name: 'userName',
+		type: 'string',
+		default: '',
+		placeholder: 'Jane Doe',
+		description: 'Display name of the user, shown in CIPP. Optional; ignored for several users.',
+		displayOptions: show(['offboardUser']),
+	},
+	{
+		displayName: 'Convert to Shared Mailbox',
+		name: 'ConvertToShared',
+		type: 'boolean',
+		default: true,
+		displayOptions: show(['offboardUser']),
+	},
+	{
+		displayName: 'Remove Licenses',
+		name: 'RemoveLicenses',
+		type: 'boolean',
+		default: true,
+		displayOptions: show(['offboardUser']),
+	},
+	{
+		displayName: 'Reset Password',
+		name: 'ResetPass',
+		type: 'boolean',
+		default: true,
+		displayOptions: show(['offboardUser']),
+	},
+	{
+		displayName: 'Delete User',
+		name: 'DeleteUser',
+		type: 'boolean',
+		default: true,
+		description: 'Whether to delete the user account at the end of offboarding',
+		displayOptions: show(['offboardUser']),
+	},
+	{
+		displayName: 'Remove MFA Devices',
+		name: 'RemoveMFADevices',
+		type: 'boolean',
+		default: true,
+		displayOptions: show(['offboardUser']),
+	},
+	{
+		displayName: 'Revoke Sessions',
+		name: 'RevokeSessions',
+		type: 'boolean',
+		default: true,
+		displayOptions: show(['offboardUser']),
+	},
+	{
+		displayName: 'Remove Groups',
+		name: 'RemoveGroups',
+		type: 'boolean',
+		default: true,
+		displayOptions: show(['offboardUser']),
+	},
+	{
+		displayName: 'Remove Mailbox Permissions',
+		name: 'removePermissions',
+		type: 'boolean',
+		default: true,
+		description: 'Whether to remove all mailbox permissions the user has',
+		displayOptions: show(['offboardUser']),
+	},
+	{
+		displayName: 'Remove Mobile Devices',
+		name: 'RemoveMobile',
+		type: 'boolean',
+		default: true,
+		displayOptions: show(['offboardUser']),
+	},
+	{
+		displayName: 'Remove Inbox Rules',
+		name: 'RemoveRules',
+		type: 'boolean',
+		default: true,
+		displayOptions: show(['offboardUser']),
+	},
+	{
+		displayName: 'Disable Sign In',
+		name: 'DisableSignIn',
+		type: 'boolean',
+		default: true,
+		displayOptions: show(['offboardUser']),
+	},
+	{
+		displayName: 'Hide From GAL',
+		name: 'HideFromGAL',
+		type: 'boolean',
+		default: true,
+		description: 'Whether to hide the user from the Global Address List',
+		displayOptions: show(['offboardUser']),
+	},
+	{
+		displayName: 'Remove Calendar Invites',
+		name: 'removeCalendarInvites',
+		type: 'boolean',
+		default: true,
+		displayOptions: show(['offboardUser']),
+	},
+	{
+		displayName: 'Clear Immutable ID',
+		name: 'ClearImmutableId',
+		type: 'boolean',
+		default: true,
+		displayOptions: show(['offboardUser']),
+	},
+	{
+		displayName: 'Disable Forwarding',
+		name: 'disableForwarding',
+		type: 'boolean',
+		default: false,
+		displayOptions: show(['offboardUser']),
+	},
+	{
+		displayName: 'Forward Email To',
+		name: 'forward',
+		type: 'string',
+		default: '',
+		description: "Email address to forward the user's mail to",
+		displayOptions: show(['offboardUser']),
+	},
+	{
+		displayName: 'Keep Copy of Forwarded Mail',
+		name: 'KeepCopy',
+		type: 'boolean',
+		default: false,
+		description: 'Whether to keep a copy in the original mailbox when forwarding',
+		displayOptions: show(['offboardUser']),
+	},
+	{
+		displayName: 'Additional Options',
+		name: 'offboardOptions',
+		type: 'collection',
+		placeholder: 'Add Option',
+		default: {},
+		displayOptions: show(['offboardUser']),
+		options: [
+			{
+				displayName: 'Disable OneDrive Sharing',
+				name: 'DisableOneDriveSharing',
+				type: 'boolean',
+				default: true,
 			},
-		},
+			{
+				displayName: 'Full Access (No Automap)',
+				name: 'AccessNoAutomap',
+				type: 'string',
+				default: '',
+				description: 'Comma-separated UPNs to get full mailbox access without automapping',
+			},
+			{
+				displayName: 'Full Access (With Automap)',
+				name: 'AccessAutomap',
+				type: 'string',
+				default: '',
+				description: 'Comma-separated UPNs to get full mailbox access with automapping',
+			},
+			{
+				displayName: 'New Group Owner',
+				name: 'NewGroupOwner',
+				type: 'string',
+				default: '',
+				description: 'UPN of the user who takes over the groups this user owns',
+			},
+			{
+				displayName: 'OneDrive Access',
+				name: 'OnedriveAccess',
+				type: 'string',
+				default: '',
+				description: "Comma-separated UPNs to get access to the user's OneDrive",
+			},
+			{
+				displayName: 'Out of Office Message',
+				name: 'OOO',
+				type: 'string',
+				typeOptions: { rows: 3 },
+				default: '',
+				description: 'Automatic reply to set on the mailbox (HTML allowed)',
+			},
+			{
+				displayName: 'Reference',
+				name: 'reference',
+				type: 'string',
+				default: '',
+				description: 'Free-text reference (such as a ticket number) stored with the task',
+			},
+			{
+				displayName: 'Remove Admin Roles',
+				name: 'RemoveRoles',
+				type: 'boolean',
+				default: true,
+			},
+			{
+				displayName: 'Remove Calendar Permissions',
+				name: 'removeCalendarPermissions',
+				type: 'boolean',
+				default: true,
+				description: "Whether to remove the user's access to other people's calendars",
+			},
+			{
+				displayName: 'Remove Group Ownership',
+				name: 'RemoveGroupOwnership',
+				type: 'boolean',
+				default: true,
+			},
+			{
+				displayName: 'Remove Teams Phone Number',
+				name: 'RemoveTeamsPhoneDID',
+				type: 'boolean',
+				default: true,
+			},
+			{
+				displayName: 'Send As Access',
+				name: 'AccessSendAs',
+				type: 'string',
+				default: '',
+				description: 'Comma-separated UPNs to get Send As permission',
+			},
+			{
+				displayName: 'Send On Behalf Access',
+				name: 'AccessSendOnBehalf',
+				type: 'string',
+				default: '',
+				description: 'Comma-separated UPNs to get Send on Behalf permission',
+			},
+			{
+				displayName: 'Wipe Mobile Devices',
+				name: 'WipeMobile',
+				type: 'boolean',
+				default: false,
+				description: 'Whether to wipe the mobile devices (rather than only removing them)',
+			},
+		],
+	},
+
+	// ------------------------------------------------------------------
+	//  user: universalSearch
+	// ------------------------------------------------------------------
+	{
+		displayName: 'Search Term',
+		name: 'name',
+		type: 'string',
+		default: '',
+		required: true,
+		displayOptions: show(['universalSearch']),
+	},
+	{
+		displayName: 'Search In',
+		name: 'searchType',
+		type: 'options',
+		default: 'Users',
+		displayOptions: show(['universalSearch']),
+		options: [
+			{ name: 'Applications', value: 'Applications' },
+			{ name: 'Groups', value: 'Groups' },
+			{ name: 'Licenses', value: 'Licenses' },
+			{ name: 'Users', value: 'Users' },
+		],
+	},
+	{
+		displayName: 'Limit',
+		name: 'limit',
+		type: 'number',
+		typeOptions: { minValue: 1 },
+		default: 50,
+		description: 'Max number of results to return',
+		displayOptions: show(['universalSearch']),
 	},
 ];
